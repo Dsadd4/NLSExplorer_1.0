@@ -37,3 +37,7 @@ NLSEXplorer_A2KA/NLS_loc_modeltes.pt
 # Local prediction output
 outputs/
 predictions/
+
+# Trained recommendation checkpoints downloaded locally
+models/NLSExplorer_recommendation*.pt
+NLSExplorer_recommendation*.pt
