@@ -6,6 +6,7 @@ NLSExplorer predicts nuclear localization and highlights candidate nuclear local
 - **Web application:** <http://www.csbio.sjtu.edu.cn/bioinf/NLSExplorer/>
 - **Paper:** [Discovering nuclear localization signal universe through a novel deep learning model with interpretable attention units](https://doi.org/10.1016/j.patter.2025.101262)
 - **Local prediction:** sequence, FASTA, or CSV input on CPU, Apple Silicon, or CUDA
+- **NLS recommendation:** the published second-stage segment scorer (accuracy / lightning variants)
 - **A2KA:** reusable attention module for other sequence-embedding tasks
 - **SCNLS:** dependency-light continuous and discontinuous pattern mining
 
@@ -18,12 +19,12 @@ reproduction, but they are not required for normal prediction.
 NLSExplorer supports Python 3.10–3.12 and PyTorch 2.1 or newer.
 
 Install the PyTorch build appropriate for your CPU or CUDA system by following the
-[official PyTorch selector](https://pytorch.org/get-started/locally/), then install the v1.1.0
+[official PyTorch selector](https://pytorch.org/get-started/locally/), then install the v1.2.0
 wheel directly:
 
 ```bash
 python -m pip install \
-  "nlsexplorer[inference] @ https://github.com/Dsadd4/NLSExplorer_1.0/releases/download/v1.1.0/nlsexplorer-1.1.0-py3-none-any.whl"
+  "nlsexplorer[inference] @ https://github.com/Dsadd4/NLSExplorer_1.0/releases/download/v1.2.0/nlsexplorer-1.2.0-py3-none-any.whl"
 ```
 
 For an editable source checkout:
@@ -84,12 +85,17 @@ The historical `python SCNLS.py --mode s|f ...` commands are still accepted.
 
 ## Local NLS prediction
 
-Local prediction uses two released models:
+The published prediction pipeline uses three released models:
 
 1. The lean NLSExplorer A2KA checkpoint, approximately 252 MB on disk.
 2. Meta ESM-1b, used to generate the 1,280-dimensional residue embeddings. Its official
    checkpoint is approximately 7.83 GB. Allow at least 8 GB of disk space and approximately
    12 GB of available memory for local ESM-1b loading and sequence inference.
+3. The NLS recommendation-system checkpoint (about 267 MB), which scores the A2KA key
+   segments and returns their NLS probabilities. Download it with
+   `nlsexplorer download-recommendation` and pass `--recommendation-checkpoint PATH`
+   to `predict`. Only models 1 and 2 are required for the attention-based
+   `predicted_regions`.
 
 The original website checkpoint is approximately 2.88 GB because it contains 656 million
 parameters from an embedding layer that was declared but never called by the published forward
@@ -176,6 +182,72 @@ results = predictor.predict(
 )
 print(results[0].to_dict())
 ```
+
+## NLS recommendation (second stage)
+
+The published NLSExplorer pipeline is two-stage: A2KA explores key segments and
+the NLS recommendation system scores each segment. Local inference of the second
+stage was added in v1.2.0.
+
+Download the recommendation checkpoint (the released model is the
+`NLSExplorer-accuracy` variant):
+
+```bash
+nlsexplorer download-recommendation
+nlsexplorer predict \
+  --sequence MSSAKRRKKLSSSSKVR \
+  --download \
+  --recommendation-checkpoint ~/.cache/nlsexplorer/NLSExplorer_recommendation_v1.2.0.pt
+```
+
+With a recommendation checkpoint the JSON records gain a `recommended_regions`
+array with `{"start", "end", "probability"}` entries (1-based inclusive
+coordinates, sorted by probability). Segments below the threshold (default 0.7)
+are omitted. The candidate segments are generated from the A2KA attention with
+attention fraction 0.3, merge gap 2 and minimum region length 4; change the
+fraction with `--recommendation-fraction` and the threshold with
+`--recommendation-threshold`.
+
+`predicted_regions` remains the attention-derived candidate set from the first
+stage (its `score` is attention mass); `recommended_regions` is the recommendation
+model's output.
+
+Python API:
+
+```python
+from nlsexplorer.predictor import NLSExplorerPredictor
+
+predictor = NLSExplorerPredictor.from_checkpoint(
+    "models/NLS_loc_modeltes.pt",
+    esm_checkpoint="models/esm1b_t33_650M_UR50S.pt",
+    recommendation_checkpoint="models/NLSExplorer_recommendation_v1.2.0.pt",
+)
+
+result = predictor.predict(["MSSAKRRKKLSSSSKVR"])[0]
+print(result.recommended_regions)
+```
+
+## Reproducing the recommendation system
+
+The maintained training and evaluation pipeline lives in
+[`training/recommendation/`](training/recommendation/README.md). It reconstructs
+both published variants (accuracy and lightning) from the candidate pickles in
+`Recommendation_system/`, with the two published evaluation protocols
+(`show_acc` and `ccheck`) and the option to build the full INSP + Swiss-Prot
+training set. The released checkpoint is the `accuracy` variant trained on the
+INSP training split with the `A2KA_genetest` candidates.
+
+`ccheck` protocol, recommendation probability threshold 0.7:
+
+| test set | precision | recall | F1 |
+|---|---:|---:|---:|
+| hybrid | 0.671 | 0.746 | 0.706 |
+| yeast | 0.809 | 0.660 | 0.727 |
+
+The published paper reports F1 0.670 (hybrid) and 0.758 (yeast) for the same
+recommendation module under its own evaluation; F1 varies by a few points between
+training seeds. The `show_acc` protocol and per-threshold tables are produced by
+the evaluation script in `training/recommendation/`.
 
 ## Accidentally extracted checkpoint
 
@@ -275,7 +347,8 @@ A2KA, and SCNLS edge cases.
 
 The historical folders `A2KA_train/`, `Recommendation_system/`, and `NLSEXplorer_A2KA/` contain
 paper-training and analysis artifacts. They are retained for reproducibility and are not the public
-inference interface.
+inference interface; `training/recommendation/` is the maintained pipeline for the second-stage
+recommendation model.
 
 ## Citation
 

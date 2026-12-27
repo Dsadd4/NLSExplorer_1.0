@@ -6,3 +6,6 @@
   `A2KA_train/`, `Recommendation_system/`, and `NLSEXplorer_A2KA/` are research artifacts.
 - Before committing user-facing changes, run `python -m pytest -q` and
   `python -m ruff check src tests A2KA.py SCNLS.py`.
+
+- The second-stage NLS recommendation model lives in `src/nlsexplorer/recommendation.py`;
+  its reproducible training/evaluation pipeline is in `training/recommendation/`.

@@ -36,6 +36,17 @@ def default_esm_path() -> Path:
     return default_checkpoint_path().parent / ESM1B_FILENAME
 
 
+DEFAULT_RECOMMENDATION_FILENAME = "NLSExplorer_recommendation_v1.2.0.pt"
+DEFAULT_RECOMMENDATION_URL = (
+    "https://github.com/Dsadd4/NLSExplorer_1.0/releases/download/"
+    "v1.2.0/NLSExplorer_recommendation_v1.2.0.pt"
+)
+
+
+def default_recommendation_path() -> Path:
+    return default_checkpoint_path().parent / DEFAULT_RECOMMENDATION_FILENAME
+
+
 def _progress(downloaded: int, total: int | None) -> None:
     if total:
         percent = 100 * downloaded / total
@@ -82,6 +93,19 @@ def _download_esm(args: argparse.Namespace) -> int:
     )
     print(file=sys.stderr)
     print(model_path)
+    return 0
+
+
+def _download_recommendation(args: argparse.Namespace) -> int:
+    destination = Path(args.output).expanduser()
+    result = download_checkpoint(
+        destination,
+        url=args.url,
+        overwrite=args.overwrite,
+        progress=_progress,
+    )
+    print(file=sys.stderr)
+    print(result)
     return 0
 
 
@@ -158,6 +182,9 @@ def _predict(args: argparse.Namespace) -> int:
         checkpoint,
         device=args.device,
         esm_checkpoint=esm_checkpoint,
+        recommendation_checkpoint=args.recommendation_checkpoint,
+        recommendation_threshold=args.recommendation_threshold,
+        recommendation_attention_fraction=args.recommendation_fraction,
     )
     predictions = predictor.predict(
         [record.sequence for record in records],
@@ -178,7 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="nlsexplorer",
         description="Nuclear localization prediction and interpretable A2KA analysis.",
     )
-    parser.add_argument("--version", action="version", version="NLSExplorer 1.1.0")
+    parser.add_argument("--version", action="version", version="NLSExplorer 1.2.0")
     commands = parser.add_subparsers(dest="command", required=True)
 
     download = commands.add_parser(
@@ -201,6 +228,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     download_esm.add_argument("--overwrite", action="store_true")
     download_esm.set_defaults(handler=_download_esm)
+
+    download_recommendation = commands.add_parser(
+        "download-recommendation",
+        help="Download the NLS recommendation-system checkpoint with resume support.",
+    )
+    download_recommendation.add_argument(
+        "--output", default=str(default_recommendation_path())
+    )
+    download_recommendation.add_argument("--url", default=DEFAULT_RECOMMENDATION_URL)
+    download_recommendation.add_argument("--overwrite", action="store_true")
+    download_recommendation.set_defaults(handler=_download_recommendation)
 
     check = commands.add_parser(
         "check-model", help="Identify intact, incomplete, or accidentally extracted checkpoints."
@@ -240,6 +278,22 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--device", default="auto", help="auto, cpu, mps, cuda, or cuda:N")
     predict.add_argument("--batch-size", type=int, default=1)
     predict.add_argument("--attention-fraction", type=float, default=0.10)
+    predict.add_argument(
+        "--recommendation-checkpoint",
+        help="NLS recommendation-system checkpoint; scores A2KA key segments as NLSs.",
+    )
+    predict.add_argument(
+        "--recommendation-threshold",
+        type=float,
+        default=0.7,
+        help="Minimum recommendation probability for a segment to be reported.",
+    )
+    predict.add_argument(
+        "--recommendation-fraction",
+        type=float,
+        default=0.3,
+        help="Attention fraction used to generate recommendation candidates.",
+    )
     predict.add_argument("--output")
     predict.add_argument("--format", choices=("json", "tsv"), default="json")
     predict.set_defaults(handler=_predict)

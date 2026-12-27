@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nlsexplorer"
-version = "1.1.0"
+version = "1.2.0"
 description = "Nuclear localization signal prediction and interpretable A2KA analysis"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -66,3 +66,6 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"training/**/*.py" = ["E501"]
