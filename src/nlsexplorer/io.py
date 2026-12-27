@@ -114,14 +114,20 @@ def write_predictions(
                 "sequence",
                 "nuclear_probability",
                 "predicted_regions",
+                "recommended_regions",
                 "attention",
             ]
             writer = csv.DictWriter(handle, fieldnames=fieldnames, delimiter="\t")
             writer.writeheader()
             for prediction in predictions:
                 row = dict(prediction)
-                row["predicted_regions"] = json.dumps(row["predicted_regions"])
-                row["attention"] = json.dumps(row["attention"])
+                for key in (
+                    "predicted_regions",
+                    "recommended_regions",
+                    "attention",
+                ):
+                    if key in row:
+                        row[key] = json.dumps(row[key])
                 writer.writerow(row)
         else:
             raise ValueError("output_format must be 'json' or 'tsv'")

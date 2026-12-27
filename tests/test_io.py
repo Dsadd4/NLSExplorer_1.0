@@ -42,3 +42,38 @@ def test_write_json_predictions(tmp_path: Path):
     ]
     write_predictions(payload, output=path, output_format="json")
     assert json.loads(path.read_text()) == payload
+
+
+def test_write_tsv_predictions_with_recommended_regions(tmp_path: Path):
+    path = tmp_path / "predictions.tsv"
+    payload = [
+        {
+            "id": "p1",
+            "sequence": "MSSA",
+            "nuclear_probability": 0.5,
+            "predicted_regions": [],
+            "recommended_regions": [
+                {"start": 1, "end": 4, "probability": 0.9}
+            ],
+            "attention": [],
+        }
+    ]
+    write_predictions(payload, output=path, output_format="tsv")
+    header = path.read_text().splitlines()[0].split("\t")
+    assert "recommended_regions" in header
+    assert "0.9" in path.read_text()
+
+
+def test_write_tsv_predictions_without_recommendation_fields(tmp_path: Path):
+    path = tmp_path / "predictions.tsv"
+    payload = [
+        {
+            "id": "p1",
+            "sequence": "MSSA",
+            "nuclear_probability": 0.5,
+            "predicted_regions": [],
+            "attention": [],
+        }
+    ]
+    write_predictions(payload, output=path, output_format="tsv")
+    assert "recommended_regions" in path.read_text().splitlines()[0].split("\t")
