@@ -1,7 +1,7 @@
 """Generate A2KA key-segment candidates for an annotated NLS dataset.
 
 Mirrors the candidate-generation procedure recorded in
-``NLSEXplorer_A2KA/Select_prediction.py`` (cofactor top-k, gap merge, short
+``legacy/NLSEXplorer_A2KA/Select_prediction.py`` (cofactor top-k, gap merge, short
 segment stretch), using the maintained v1.1.0 A2KA checkpoint.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ import torch
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from data import load_mydict  # noqa: E402
+from data import legacy_path, load_mydict  # noqa: E402
 
 
 def parse_args(argv=None):
@@ -97,7 +97,9 @@ def main(argv=None):
     selective = load_selective_bau_indices() if args.selective else None
 
     embeddings = torch.load(args.embeddings, map_location="cpu")
-    swiss = load_mydict(repo / "NLSEXplorer_A2KA" / "Multi_data" / "Swiss_2024_EXP_NLS_data.pkl")
+    swiss = load_mydict(
+        legacy_path(repo, "NLSEXplorer_A2KA", "Multi_data", "Swiss_2024_EXP_NLS_data.pkl")
+    )
     cofactors = [c.strip() for c in args.cofactors.split(",") if c.strip()]
 
     rng = random.Random(args.seed)

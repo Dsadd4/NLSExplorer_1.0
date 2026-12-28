@@ -20,7 +20,13 @@ import torch
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from data import ccheck_metrics, load_mydict, load_rows, show_acc_metrics  # noqa: E402
+from data import (  # noqa: E402
+    ccheck_metrics,
+    legacy_path,
+    load_mydict,
+    load_rows,
+    show_acc_metrics,
+)
 
 from nlsexplorer.recommendation import load_recommendation_model  # noqa: E402
 
@@ -43,7 +49,7 @@ def dataset_rows(repo_root, source, dataset):
         return load_rows(repo_root, dataset, 0.3)
     names = {"yeast": "Yeast_test", "hybrid": "Hybrid_test", "train": "INSP_training"}
     return load_mydict(
-        Path(repo_root) / "Recommendation_system" / "A2KA_genetest" / f"{names[dataset]}.pkl"
+        legacy_path(repo_root, "Recommendation_system", "A2KA_genetest", f"{names[dataset]}.pkl")
     )
 
 

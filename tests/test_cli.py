@@ -24,3 +24,15 @@ def test_check_model_cli_reports_extracted_checkpoint(tmp_path: Path, capsys):
     assert main(["check-model", str(extracted)]) == 2
     output = capsys.readouterr().out
     assert "kind: extracted" in output
+
+
+def test_cli_parses_reproduce_command():
+    from nlsexplorer.cli import build_parser
+
+    parser = build_parser()
+    args = parser.parse_args(["reproduce", "--no-download", "--protocol", "show_acc"])
+    assert args.no_download is True
+    assert args.protocol == "show_acc"
+
+    args = parser.parse_args(["predict", "--sequence", "MSSAKRRKK", "--recommendation"])
+    assert args.recommendation is True

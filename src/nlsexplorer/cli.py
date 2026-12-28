@@ -3,10 +3,19 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
+from .assets import (
+    DEFAULT_RECOMMENDATION_URL,
+    default_checkpoint_path,
+    default_esm_path,
+    default_recommendation_path,
+    download_esm_files,
+)
+from .assets import (
+    progress as _progress,
+)
 from .checkpoint import (
     DEFAULT_CHECKPOINT_URL,
     CheckpointKind,
@@ -15,48 +24,8 @@ from .checkpoint import (
     optimize_checkpoint,
     repack_extracted_checkpoint,
 )
-from .embedding import (
-    ESM1B_FILENAME,
-    ESM1B_REGRESSION_FILENAME,
-    ESM1B_REGRESSION_URL,
-    ESM1B_URL,
-)
 from .io import SequenceRecord, read_csv_sequences, read_fasta, write_predictions
 from .predictor import NLSExplorerPredictor
-
-
-def default_checkpoint_path() -> Path:
-    cache_root = Path(
-        os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")
-    ).expanduser()
-    return cache_root / "nlsexplorer" / "NLS_loc_modeltes.pt"
-
-
-def default_esm_path() -> Path:
-    return default_checkpoint_path().parent / ESM1B_FILENAME
-
-
-DEFAULT_RECOMMENDATION_FILENAME = "NLSExplorer_recommendation_v1.2.2.pt"
-DEFAULT_RECOMMENDATION_URL = (
-    "https://github.com/Dsadd4/NLSExplorer_1.0/releases/download/"
-    "v1.2.1/NLSExplorer_recommendation_v1.2.2.pt"
-)
-
-
-def default_recommendation_path() -> Path:
-    return default_checkpoint_path().parent / DEFAULT_RECOMMENDATION_FILENAME
-
-
-def _progress(downloaded: int, total: int | None) -> None:
-    if total:
-        percent = 100 * downloaded / total
-        message = (
-            f"\rDownloading checkpoint: {downloaded / 1e9:.2f}/"
-            f"{total / 1e9:.2f} GB ({percent:.1f}%)"
-        )
-    else:
-        message = f"\rDownloading checkpoint: {downloaded / 1e9:.2f} GB"
-    print(message, end="", file=sys.stderr, flush=True)
 
 
 def _download(args: argparse.Namespace) -> int:
@@ -73,25 +42,9 @@ def _download(args: argparse.Namespace) -> int:
 
 
 def _download_esm(args: argparse.Namespace) -> int:
-    output_directory = Path(args.output_directory).expanduser()
-    model_path = output_directory / ESM1B_FILENAME
-    regression_path = output_directory / ESM1B_REGRESSION_FILENAME
-    download_checkpoint(
-        model_path,
-        url=ESM1B_URL,
-        overwrite=args.overwrite,
-        progress=_progress,
-        validator=None,
+    model_path, _regression_path = download_esm_files(
+        args.output_directory, overwrite=args.overwrite
     )
-    print(file=sys.stderr)
-    download_checkpoint(
-        regression_path,
-        url=ESM1B_REGRESSION_URL,
-        overwrite=args.overwrite,
-        progress=_progress,
-        validator=None,
-    )
-    print(file=sys.stderr)
     print(model_path)
     return 0
 
@@ -177,12 +130,29 @@ def _predict(args: argparse.Namespace) -> int:
             )
             _download_esm(namespace)
 
+    recommendation_checkpoint = args.recommendation_checkpoint
+    if args.recommendation and recommendation_checkpoint is None:
+        recommendation_checkpoint = default_recommendation_path()
+    if recommendation_checkpoint is not None:
+        recommendation_path = Path(recommendation_checkpoint).expanduser()
+        if not recommendation_path.exists():
+            if not args.download:
+                raise FileNotFoundError(
+                    f"Recommendation checkpoint not found: {recommendation_path}. "
+                    "Run `nlsexplorer download-recommendation` or add --download."
+                )
+            download_checkpoint(
+                recommendation_path, url=DEFAULT_RECOMMENDATION_URL, progress=_progress
+            )
+            print(file=sys.stderr)
+        recommendation_checkpoint = recommendation_path
+
     records = _prediction_records(args)
     predictor = NLSExplorerPredictor.from_checkpoint(
         checkpoint,
         device=args.device,
         esm_checkpoint=esm_checkpoint,
-        recommendation_checkpoint=args.recommendation_checkpoint,
+        recommendation_checkpoint=recommendation_checkpoint,
         recommendation_threshold=args.recommendation_threshold,
         recommendation_attention_fraction=args.recommendation_fraction,
     )
@@ -200,12 +170,29 @@ def _predict(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reproduce(args: argparse.Namespace) -> int:
+    from .reproduce import reproduce_recommendation
+
+    result = reproduce_recommendation(
+        device=args.device,
+        protocol=args.protocol,
+        batch_size=args.batch_size,
+        checkpoint=args.checkpoint,
+        esm_checkpoint=args.esm_checkpoint,
+        embeddings=args.embeddings,
+        download=not args.no_download,
+        threshold=args.threshold,
+        output=args.output,
+    )
+    return 0 if result.passed else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="nlsexplorer",
         description="Nuclear localization prediction and interpretable A2KA analysis.",
     )
-    parser.add_argument("--version", action="version", version="NLSExplorer 1.2.2")
+    parser.add_argument("--version", action="version", version="NLSExplorer 1.3.0")
     commands = parser.add_subparsers(dest="command", required=True)
 
     download = commands.add_parser(
@@ -279,6 +266,11 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--batch-size", type=int, default=1)
     predict.add_argument("--attention-fraction", type=float, default=0.10)
     predict.add_argument(
+        "--recommendation",
+        action="store_true",
+        help="Score candidate NLS regions with the released recommendation model.",
+    )
+    predict.add_argument(
         "--recommendation-checkpoint",
         help="NLS recommendation-system checkpoint; scores A2KA key segments as NLSs.",
     )
@@ -297,6 +289,25 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--output")
     predict.add_argument("--format", choices=("json", "tsv"), default="json")
     predict.set_defaults(handler=_predict)
+
+    reproduce = commands.add_parser(
+        "reproduce",
+        help="Reproduce the published INSP recommendation benchmark in one command.",
+    )
+    reproduce.add_argument("--device", default="auto", help="auto, cpu, mps, cuda, or cuda:N")
+    reproduce.add_argument("--protocol", choices=("ccheck", "show_acc"), default="ccheck")
+    reproduce.add_argument("--batch-size", type=int, default=1)
+    reproduce.add_argument("--checkpoint", help="Recommendation checkpoint path.")
+    reproduce.add_argument("--esm-checkpoint", help="Local ESM-1b checkpoint.")
+    reproduce.add_argument("--embeddings", help="Precomputed benchmark embedding table.")
+    reproduce.add_argument("--threshold", type=float, default=None)
+    reproduce.add_argument(
+        "--no-download",
+        action="store_true",
+        help="Use only local files; never download missing checkpoints.",
+    )
+    reproduce.add_argument("--output", help="Write the results as JSON.")
+    reproduce.set_defaults(handler=_reproduce)
     return parser
 
 

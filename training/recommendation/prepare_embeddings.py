@@ -16,7 +16,7 @@ import torch
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from data import load_mydict  # noqa: E402
+from data import legacy_path, load_mydict  # noqa: E402
 
 
 def parse_args(argv=None):
@@ -33,7 +33,7 @@ def parse_args(argv=None):
 
 def collect_sequences(repo: Path, include_swiss: bool) -> list[str]:
     seqs: dict[str, None] = {}
-    for_co = repo / "Recommendation_system" / "for_recom"
+    for_co = legacy_path(repo, "Recommendation_system", "for_recom")
     for path in sorted(for_co.glob("insp_train_*.pkl")):
         for seq, *_ in load_mydict(path):
             seqs[seq] = None
@@ -44,7 +44,7 @@ def collect_sequences(repo: Path, include_swiss: bool) -> list[str]:
                 for seq, *_ in load_mydict(path):
                     seqs[seq] = None
     if include_swiss:
-        swiss = repo / "NLSEXplorer_A2KA" / "Multi_data" / "Swiss_2024_EXP_NLS_data.pkl"
+        swiss = legacy_path(repo, "NLSEXplorer_A2KA", "Multi_data", "Swiss_2024_EXP_NLS_data.pkl")
         if swiss.exists():
             for item in load_mydict(swiss):
                 seqs[item[0][:1022]] = None

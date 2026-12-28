@@ -1,7 +1,7 @@
 """Train / cross-validate the NLSExplorer recommendation system.
 
 Works against the data files shipped in Dsadd4/NLSExplorer_1.0
-(``Recommendation_system/for_recom/*.pkl`` and ``A2KA_genetest/*.pkl``) and
+(``legacy/Recommendation_system/for_recom/*.pkl`` and ``A2KA_genetest/*.pkl``) and
 ESM-1b embeddings produced by ``embed_esm.py``.
 """
 from __future__ import annotations
@@ -24,6 +24,7 @@ from data import (  # noqa: E402
     build_examples_from_rows,
     build_training_examples,
     ccheck_metrics,
+    legacy_path,
     load_mydict,
     load_rows,
     overlaps,
@@ -42,7 +43,11 @@ def parse_args(argv=None):
     p.add_argument("--embeddings", required=True)
     p.add_argument("--variant", default="lightning", choices=["lightning", "accuracy"])
     p.add_argument("--hidden-dim", type=int, default=1280)
-    p.add_argument("--train-source", default="for_recom", choices=["for_recom", "genetest", "file"])
+    p.add_argument(
+        "--train-source",
+        default="for_recom",
+        choices=["for_recom", "genetest", "union", "file"],
+    )
     p.add_argument("--train-file", default="")
     p.add_argument("--eval-source", default="for_recom", choices=["for_recom", "genetest", "both"])
     p.add_argument("--cofactors", default="0.6")
@@ -220,7 +225,7 @@ def dataset_rows(repo_root, source, dataset):
         return load_rows(repo_root, dataset, 0.3)
     names = {"yeast": "Yeast_test", "hybrid": "Hybrid_test", "train": "INSP_training"}
     return load_mydict(
-        Path(repo_root) / "Recommendation_system" / "A2KA_genetest" / f"{names[dataset]}.pkl"
+        legacy_path(repo_root, "Recommendation_system", "A2KA_genetest", f"{names[dataset]}.pkl")
     )
 
 
@@ -269,6 +274,16 @@ def main(argv=None):
         examples, labels_by_acc = build_training_examples(
             args.repo,
             cofactors,
+            example_mode=args.example_mode,
+            aggregate_labels=not args.no_aggregate_labels,
+            merge_candidates=not args.no_merge_candidates,
+        )
+    elif args.train_source == "union":
+        rows = list(dataset_rows(args.repo, "genetest", "train"))
+        for cofactor in cofactors:
+            rows.extend(load_rows(args.repo, "train", cofactor))
+        examples, labels_by_acc = build_examples_from_rows(
+            rows,
             example_mode=args.example_mode,
             aggregate_labels=not args.no_aggregate_labels,
             merge_candidates=not args.no_merge_candidates,
