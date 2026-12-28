@@ -281,7 +281,7 @@ def main(argv=None):
     elif args.train_source == "union":
         rows = list(dataset_rows(args.repo, "genetest", "train"))
         for cofactor in cofactors:
-            rows.extend(load_rows(args.repo, "train", cofactor))
+            rows.extend(load_rows(args.repo, "insp_train", cofactor))
         examples, labels_by_acc = build_examples_from_rows(
             rows,
             example_mode=args.example_mode,

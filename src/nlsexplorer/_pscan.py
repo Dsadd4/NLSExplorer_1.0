@@ -224,4 +224,28 @@ class PScan(torch.autograd.Function):
 
         return Q.transpose(2, 1)[:, :L], grad_output.transpose(2, 1)[:, :L]
     
-pscan = PScan.apply
+def _inference_scan(A_in, X_in):
+    """Run the parallel scan without autograd bookkeeping or redundant copies.
+
+    ``PScan.apply`` clones both inputs because autograd needs them untouched for
+    the backward pass. At inference time the scan inputs are freshly computed
+    temporaries (``deltaA`` and ``deltaX`` in the Mamba block), so the in-place
+    scan can operate on them directly.
+    """
+    L = X_in.size(1)
+    if L != npo2(L):
+        A = pad_npo2(A_in)
+        X = pad_npo2(X_in)
+    else:
+        A = A_in
+        X = X_in
+    A = A.transpose(2, 1)
+    X = X.transpose(2, 1)
+    PScan.pscan(A, X)
+    return X.transpose(2, 1)[:, :L]
+
+
+def pscan(A_in, X_in):
+    if torch.is_grad_enabled():
+        return PScan.apply(A_in, X_in)
+    return _inference_scan(A_in, X_in)

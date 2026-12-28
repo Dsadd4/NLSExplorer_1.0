@@ -117,25 +117,61 @@ class NLSExplorerModel(nn.Module):
         transformed = embedding
 
         for layer_index, units in enumerate(self.Att_config):
-            unit_vectors: list[Tensor] = []
-            unit_attention: list[Tensor] = []
-            for unit_index in range(units):
-                vector, attention = self.Att_li[layer_index][unit_index](transformed)
-                vector = F.relu(self.pro_li[layer_index][unit_index](vector))
-                unit_vectors.append(vector)
-                unit_attention.append(attention)
+            attention_modules = self.Att_li[layer_index]
+            # All units of a layer share the same input; stack their parameters
+            # so the attention projections run as a single matrix multiply
+            # instead of ``units`` separate small kernels.
+            atten_weight = torch.stack(
+                [module.atten_Matrix.weight for module in attention_modules]
+            ).squeeze(1)
+            atten_bias = torch.stack(
+                [module.atten_Matrix.bias for module in attention_modules]
+            ).reshape(units)
+            rates = torch.relu(transformed @ atten_weight.transpose(0, 1) + atten_bias)
+            unit_attention_tensor = torch.softmax(rates, dim=1)  # (B, L, units)
 
-            basic_unit_attention.append(unit_attention)
-            stacked_attention = torch.stack(unit_attention).squeeze(3)
-            summed_attention = stacked_attention.sum(0).unsqueeze(2)
+            sequence_length = transformed.size(1)
+            summaries = (
+                torch.einsum("blu,bld->bud", unit_attention_tensor, transformed)
+                / math.sqrt(sequence_length)
+            )
+            ln_weight = torch.stack(
+                [module.layer_norm.weight for module in attention_modules]
+            )
+            ln_bias = torch.stack(
+                [module.layer_norm.bias for module in attention_modules]
+            )
+            eps = attention_modules[0].layer_norm.eps
+            mean = summaries.mean(dim=-1, keepdim=True)
+            variance = summaries.var(dim=-1, unbiased=False, keepdim=True)
+            normalized = (summaries - mean) / torch.sqrt(variance + eps)
+            normalized = normalized * ln_weight.unsqueeze(0) + ln_bias.unsqueeze(0)
+
+            pro_weight = torch.stack(
+                [module.weight for module in self.pro_li[layer_index]]
+            )
+            pro_bias = torch.stack(
+                [module.bias for module in self.pro_li[layer_index]]
+            )
+            unit_vectors = torch.relu(
+                torch.einsum("bud,uod->buo", normalized, pro_weight)
+                + pro_bias.unsqueeze(0)
+            )
+
+            basic_unit_attention.append(
+                [
+                    unit_attention_tensor[:, :, index : index + 1]
+                    for index in range(units)
+                ]
+            )
+            summed_attention = unit_attention_tensor.sum(dim=-1).unsqueeze(-1)
             layer_attention.append(summed_attention)
             projected_attention = self.project_li[layer_index](summed_attention)
 
             transformed = transformed * projected_attention + transformed
             transformed = self.norm_li[layer_index](transformed)
 
-            stacked_vectors = torch.stack(unit_vectors).transpose(0, 1)
-            flattened = stacked_vectors.permute(0, 2, 1).reshape(batch_size, -1)
+            flattened = unit_vectors.permute(0, 2, 1).reshape(batch_size, -1)
             flattened = F.relu(self.FI_li[layer_index](flattened)) + flattened
             layer_vectors.append(F.relu(self.Set_li[layer_index](flattened)))
 
