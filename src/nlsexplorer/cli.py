@@ -36,10 +36,10 @@ def default_esm_path() -> Path:
     return default_checkpoint_path().parent / ESM1B_FILENAME
 
 
-DEFAULT_RECOMMENDATION_FILENAME = "NLSExplorer_recommendation_v1.2.0.pt"
+DEFAULT_RECOMMENDATION_FILENAME = "NLSExplorer_recommendation_v1.2.1.pt"
 DEFAULT_RECOMMENDATION_URL = (
     "https://github.com/Dsadd4/NLSExplorer_1.0/releases/download/"
-    "v1.2.0/NLSExplorer_recommendation_v1.2.0.pt"
+    "v1.2.1/NLSExplorer_recommendation_v1.2.1.pt"
 )
 
 
@@ -205,7 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="nlsexplorer",
         description="Nuclear localization prediction and interpretable A2KA analysis.",
     )
-    parser.add_argument("--version", action="version", version="NLSExplorer 1.2.0")
+    parser.add_argument("--version", action="version", version="NLSExplorer 1.2.1")
     commands = parser.add_subparsers(dest="command", required=True)
 
     download = commands.add_parser(
@@ -285,8 +285,8 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument(
         "--recommendation-threshold",
         type=float,
-        default=0.7,
-        help="Minimum recommendation probability for a segment to be reported.",
+        default=None,
+        help="Minimum recommendation probability (defaults to the checkpoint threshold).",
     )
     predict.add_argument(
         "--recommendation-fraction",

@@ -17,4 +17,4 @@ __all__ = [
     "load_recommendation_model",
 ]
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"

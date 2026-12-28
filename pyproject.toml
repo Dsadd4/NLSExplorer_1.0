@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nlsexplorer"
-version = "1.2.0"
+version = "1.2.1"
 description = "Nuclear localization signal prediction and interpretable A2KA analysis"
 readme = "README.md"
 requires-python = ">=3.10"
