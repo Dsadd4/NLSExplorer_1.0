@@ -17,6 +17,7 @@ from .recommendation import (
     DEFAULT_MERGE_GAP,
     DEFAULT_MIN_REGION_LENGTH,
     DEFAULT_THRESHOLD,
+    RecommendationEnsemble,
     RecommendationModel,
     RecommendedSegment,
     load_recommendation_model,
@@ -72,8 +73,8 @@ class NLSExplorerPredictor:
         *,
         device: str | torch.device | None = None,
         selected_bau_indices: tuple[tuple[int, ...], ...] | None = None,
-        recommendation_model: RecommendationModel | None = None,
-        recommendation_threshold: float = DEFAULT_THRESHOLD,
+        recommendation_model: RecommendationModel | RecommendationEnsemble | None = None,
+        recommendation_threshold: float | None = None,
         recommendation_attention_fraction: float = DEFAULT_ATTENTION_FRACTION,
         recommendation_merge_gap: int = DEFAULT_MERGE_GAP,
         recommendation_min_region_length: int = DEFAULT_MIN_REGION_LENGTH,
@@ -94,6 +95,10 @@ class NLSExplorerPredictor:
             if recommendation_model is not None
             else None
         )
+        if recommendation_threshold is None:
+            recommendation_threshold = getattr(
+                recommendation_model, "default_threshold", DEFAULT_THRESHOLD
+            )
         self.recommendation_threshold = float(recommendation_threshold)
         self.recommendation_attention_fraction = float(
             recommendation_attention_fraction
@@ -109,7 +114,7 @@ class NLSExplorerPredictor:
         device: str | torch.device = "auto",
         esm_checkpoint: str | Path | None = None,
         recommendation_checkpoint: str | Path | None = None,
-        recommendation_threshold: float = DEFAULT_THRESHOLD,
+        recommendation_threshold: float | None = None,
         recommendation_attention_fraction: float = DEFAULT_ATTENTION_FRACTION,
     ) -> NLSExplorerPredictor:
         model = load_model(checkpoint, device=device)
