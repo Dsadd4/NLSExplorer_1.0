@@ -14,6 +14,19 @@ def load_mydict(path: str | Path):
         return pickle.load(f)
 
 
+def legacy_path(repo_root: str | Path, *parts: str) -> Path:
+    """Resolve a research-artifact path in either checkout layout.
+
+    Current checkouts keep the historical artifacts under ``legacy/``; older
+    clones have them at the repository root.
+    """
+    repo = Path(repo_root)
+    candidate = repo / "legacy"
+    for part in parts:
+        candidate = candidate / part
+    return candidate if candidate.exists() else repo.joinpath(*parts)
+
+
 def overlaps(a: Sequence[int], b: Sequence[int]) -> bool:
     """Inclusive interval overlap (matches the published ``ju_cover``)."""
     return a[0] <= b[1] and b[0] <= a[1]
@@ -40,7 +53,7 @@ def load_rows(repo_root: str | Path, dataset: str, cofactor: float | str = 0.3) 
     """
     repo = Path(repo_root)
     prefix = {"insp_train": "insp_train", "yeast": "yeast", "hybrid": "hybrd2"}[dataset]
-    path = repo / "Recommendation_system" / "for_recom" / f"{prefix}_{cofactor}.pkl"
+    path = legacy_path(repo, "Recommendation_system", "for_recom", f"{prefix}_{cofactor}.pkl")
     return load_mydict(path)
 
 

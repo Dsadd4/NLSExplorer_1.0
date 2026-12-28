@@ -33,6 +33,10 @@ Recommendation_system/NLS_loc_modeltes
 Recommendation_system/NLS_loc_modeltes.pt
 NLSEXplorer_A2KA/NLS_loc_modeltes
 NLSEXplorer_A2KA/NLS_loc_modeltes.pt
+legacy/Recommendation_system/NLS_loc_modeltes
+legacy/Recommendation_system/NLS_loc_modeltes.pt
+legacy/NLSEXplorer_A2KA/NLS_loc_modeltes
+legacy/NLSEXplorer_A2KA/NLS_loc_modeltes.pt
 
 # Local prediction output
 outputs/
