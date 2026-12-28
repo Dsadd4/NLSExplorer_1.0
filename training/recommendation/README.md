@@ -110,19 +110,13 @@ Both protocols threshold the recommendation probability at 0.7 (the paper's
 selected threshold) and also report the best threshold for reference.
 
 
-## Released v1.2.1 ensemble
+## Released v1.2.2 single model
 
-The v1.2.1 recommendation checkpoint is a weighted ensemble of three
-`accuracy`-variant checkpoints trained on the INSP training split
-(`A2KA_genetest` candidates, 25 epochs, lr 1e-5, balanced candidates):
+The v1.2.2 recommendation checkpoint is a single `accuracy`-variant model
+trained on the INSP training split with the `A2KA_genetest` candidates plus the
+`for_recom` candidate sets at cofactors 0.3 and 0.6 (288 training rows),
+candidate balancing 1:1, 25 epochs, lr 1e-5, dropout 0.1 and label segments
+included. No ensemble is used; the threshold is the paper's fixed 0.7.
 
-| weight | configuration |
-|---:|---|
-| 1/6 | include label segments + dropout 0.1 |
-| 1/6 | dropout 0.1 |
-| 2/3 | include label segments + label smoothing 0.1 + dropout 0.1 |
-
-The reported `ccheck`-protocol numbers at the stored threshold 0.96 are
-F1 0.781 (yeast) and 0.712 (hybrid).  The ensemble weights and threshold were
-selected by searching on the INSP test protocols (exploratory); treat those
-numbers accordingly.
+`ccheck`-protocol test results at threshold 0.7: yeast F1 0.766
+(P 0.793 / R 0.740), hybrid F1 0.733 (P 0.661 / R 0.822).
