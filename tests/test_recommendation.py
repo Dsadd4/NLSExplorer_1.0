@@ -4,7 +4,6 @@ import torch
 from nlsexplorer.model import NLSExplorerModel
 from nlsexplorer.predictor import NLSExplorerPredictor
 from nlsexplorer.recommendation import (
-    RecommendationEnsemble,
     RecommendationModel,
     RecommendedSegment,
     load_recommendation_model,
@@ -98,45 +97,6 @@ def test_predictor_with_recommendation_model():
     # probabilities are sorted descending
     probabilities = [region.probability for region in results[0].recommended_regions]
     assert probabilities == sorted(probabilities, reverse=True)
-
-
-def test_ensemble_weighted_probability_average():
-    torch.manual_seed(11)
-    first = RecommendationModel("lightning", hidden_dim=8).eval()
-    torch.manual_seed(12)
-    second = RecommendationModel("lightning", hidden_dim=8).eval()
-    ensemble = RecommendationEnsemble([first, second], [1.0, 3.0]).eval()
-    embedding = torch.randn(12, 8)
-    segments = [(0, 5), (2, 9)]
-    expected = [
-        0.25 * a + 0.75 * b
-        for a, b in zip(
-            first.predict_proba(embedding, segments),
-            second.predict_proba(embedding, segments),
-            strict=True,
-        )
-    ]
-    actual = ensemble.predict_proba(embedding, segments)
-    assert all(abs(a - b) < 1e-6 for a, b in zip(actual, expected, strict=True))
-
-
-def test_ensemble_checkpoint_round_trip(tmp_path):
-    torch.manual_seed(11)
-    first = RecommendationModel("lightning", hidden_dim=8).eval()
-    torch.manual_seed(12)
-    second = RecommendationModel("accuracy", hidden_dim=8).eval()
-    ensemble = RecommendationEnsemble([first, second], [1.0, 2.0]).eval()
-    path = tmp_path / "recommendation_ensemble.pt"
-    save_recommendation_checkpoint(ensemble, path, threshold=0.96)
-    loaded = load_recommendation_model(path, device="cpu")
-    assert isinstance(loaded, RecommendationEnsemble)
-    assert len(loaded.models) == 2
-    assert [model.variant for model in loaded.models] == ["lightning", "accuracy"]
-    assert loaded.weights == [1.0 / 3.0, 2.0 / 3.0]
-    embedding = torch.randn(12, 8)
-    actual = loaded.predict_proba(embedding, [(0, 5)])
-    expected = ensemble.predict_proba(embedding, [(0, 5)])
-    assert all(abs(a - b) < 1e-6 for a, b in zip(actual, expected, strict=True))
 
 
 def test_checkpoint_exposes_default_threshold(tmp_path):

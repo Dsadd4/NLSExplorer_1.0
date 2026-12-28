@@ -225,63 +225,12 @@ class RecommendationModel(nn.Module):
         return tuple(float(value) for value in torch.sigmoid(logits).cpu())
 
 
-class RecommendationEnsemble:
-    """Weighted probability average of several recommendation models."""
-
-    def __init__(
-        self,
-        models: Sequence[RecommendationModel],
-        weights: Sequence[float] | None = None,
-    ) -> None:
-        if not models:
-            raise ValueError("at least one recommendation model is required")
-        self.models = list(models)
-        if weights is None:
-            weights = [1.0] * len(self.models)
-        if len(weights) != len(self.models):
-            raise ValueError("weights must have the same length as models")
-        total = float(sum(weights))
-        if total <= 0:
-            raise ValueError("weights must have a positive sum")
-        self.weights = [float(weight) / total for weight in weights]
-        self.variant = "ensemble"
-        self.hidden_dim = self.models[0].hidden_dim
-
-    def to(self, device: str | torch.device) -> RecommendationEnsemble:
-        for model in self.models:
-            model.to(device)
-        return self
-
-    def eval(self) -> RecommendationEnsemble:
-        for model in self.models:
-            model.eval()
-        return self
-
-    @torch.inference_mode()
-    def predict_proba(
-        self,
-        embedding: Tensor,
-        segments: Sequence[Sequence[int]],
-    ) -> tuple[float, ...]:
-        stacked = torch.stack(
-            [
-                torch.tensor(
-                    model.predict_proba(embedding, segments), dtype=torch.float32
-                )
-                for model in self.models
-            ]
-        )
-        weights = torch.tensor(self.weights, dtype=torch.float32)
-        combined = (stacked * weights[:, None]).sum(0)
-        return tuple(float(value) for value in combined)
-
-
 def load_recommendation_model(
     checkpoint: str | Path,
     *,
     device: str | torch.device | None = "auto",
-) -> RecommendationModel | RecommendationEnsemble:
-    """Load a published recommendation checkpoint (single model or ensemble)."""
+) -> RecommendationModel:
+    """Load a published recommendation checkpoint."""
     path = Path(checkpoint).expanduser()
     if not path.is_file():
         raise FileNotFoundError(f"recommendation checkpoint not found: {path}")
@@ -296,24 +245,7 @@ def load_recommendation_model(
             "unsupported NLSExplorer recommendation checkpoint version: "
             f"{payload.get('format_version')}"
         )
-    version = int(payload.get("format_version", 0))
     target = resolve_device(device) if device is not None else resolve_device("auto")
-    if version >= 2 and isinstance(payload.get("models"), list):
-        models: list[RecommendationModel] = []
-        weights: list[float] = []
-        for entry in payload["models"]:
-            if not isinstance(entry, dict) or not isinstance(entry.get("state_dict"), dict):
-                raise ValueError("recommendation ensemble entry is missing state_dict")
-            model = RecommendationModel(
-                variant=str(entry.get("variant", DEFAULT_VARIANT)),
-                hidden_dim=int(entry.get("hidden_dim", DEFAULT_HIDDEN_DIM)),
-            )
-            model.load_state_dict(entry["state_dict"])
-            models.append(model)
-            weights.append(float(entry.get("weight", 1.0)))
-        ensemble = RecommendationEnsemble(models, weights)
-        ensemble.default_threshold = float(payload.get("threshold", DEFAULT_THRESHOLD))
-        return ensemble.eval().to(target)
     variant = str(payload.get("variant", DEFAULT_VARIANT))
     hidden_dim = int(payload.get("hidden_dim", DEFAULT_HIDDEN_DIM))
     model = RecommendationModel(variant=variant, hidden_dim=hidden_dim)
@@ -327,7 +259,7 @@ def load_recommendation_model(
 
 
 def save_recommendation_checkpoint(
-    model: RecommendationModel | RecommendationEnsemble,
+    model: RecommendationModel,
     path: str | Path,
     *,
     threshold: float = DEFAULT_THRESHOLD,
@@ -336,36 +268,17 @@ def save_recommendation_checkpoint(
     min_region_length: int = DEFAULT_MIN_REGION_LENGTH,
 ) -> None:
     """Write the standard checkpoint payload used by :func:`load_recommendation_model`."""
-    if isinstance(model, RecommendationEnsemble):
-        payload = {
-            "format": RECOMMENDATION_FORMAT,
-            "format_version": 2,
-            "models": [
-                {
-                    "variant": submodel.variant,
-                    "hidden_dim": submodel.hidden_dim,
-                    "weight": float(weight),
-                    "state_dict": submodel.state_dict(),
-                }
-                for submodel, weight in zip(model.models, model.weights, strict=True)
-            ],
-            "threshold": float(threshold),
-            "attention_fraction": float(attention_fraction),
-            "merge_gap": int(merge_gap),
-            "min_region_length": int(min_region_length),
-        }
-    else:
-        payload = {
-            "format": RECOMMENDATION_FORMAT,
-            "format_version": RECOMMENDATION_FORMAT_VERSION,
-            "variant": model.variant,
-            "hidden_dim": model.hidden_dim,
-            "threshold": float(threshold),
-            "attention_fraction": float(attention_fraction),
-            "merge_gap": int(merge_gap),
-            "min_region_length": int(min_region_length),
-            "state_dict": model.state_dict(),
-        }
+    payload = {
+        "format": RECOMMENDATION_FORMAT,
+        "format_version": RECOMMENDATION_FORMAT_VERSION,
+        "variant": model.variant,
+        "hidden_dim": model.hidden_dim,
+        "threshold": float(threshold),
+        "attention_fraction": float(attention_fraction),
+        "merge_gap": int(merge_gap),
+        "min_region_length": int(min_region_length),
+        "state_dict": model.state_dict(),
+    }
     destination = Path(path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     torch.save(payload, destination)
