@@ -1,4 +1,4 @@
-"""Evaluate a single recommendation checkpoint or an ensemble on the INSP sets.
+"""Evaluate a recommendation checkpoint on the INSP sets.
 
 The two evaluation protocols mirror the published research scripts:
 
@@ -35,7 +35,7 @@ def parse_args(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--repo", required=True)
     p.add_argument("--embeddings", required=True)
-    p.add_argument("--models", nargs="+", required=True)
+    p.add_argument("--model", required=True)
     p.add_argument("--source", default="genetest", choices=["for_recom", "genetest"])
     p.add_argument("--datasets", default="yeast,hybrid")
     p.add_argument("--protocols", default="ccheck,show_acc")
@@ -57,20 +57,16 @@ def main(argv=None):
     args = parse_args(argv)
     device = torch.device(args.device)
     embeddings = torch.load(args.embeddings, map_location="cpu")
-    models = [
-        load_recommendation_model(path, device=device) for path in args.models
-    ]
+    model = load_recommendation_model(args.model, device=device)
 
     def score_fn(seq, segments):
         embedding = embeddings[seq].to(device)
-        per_model = []
         with torch.inference_mode():
-            for model in models:
-                values = model.predict_proba(
+            return list(
+                model.predict_proba(
                     embedding, [(int(s), int(e)) for s, e in segments]
                 )
-                per_model.append(torch.tensor(values, dtype=torch.float32))
-        return torch.stack(per_model).mean(0).tolist()
+            )
 
     results = {}
     for dataset in [name.strip() for name in args.datasets.split(",") if name.strip()]:
@@ -94,7 +90,7 @@ def main(argv=None):
                 flush=True,
             )
             results[f"{dataset}/{protocol}"] = summary
-    payload = {"models": args.models, "n_models": len(models), "results": results}
+    payload = {"model": args.model, "results": results}
     if args.out:
         Path(args.out).write_text(json.dumps(payload, ensure_ascii=False, indent=2))
 

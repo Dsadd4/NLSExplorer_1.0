@@ -79,7 +79,7 @@ python training/recommendation/train_recommendation.py \
 ```bash
 python training/recommendation/evaluate_recommendation.py \
   --repo . --embeddings /path/to/embeddings.pt \
-  --models runs/recommendation_v1.3.0/model.pt \
+  --model runs/recommendation_v1.3.0/model.pt \
   --source genetest --protocols ccheck,show_acc
 ```
 
