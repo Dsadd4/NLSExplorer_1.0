@@ -9,7 +9,7 @@ segment-level **NLS recommendation system**, and **SCNLS** motif mining.
 - **Paper:** [Discovering nuclear localization signal universe through a novel deep learning model with interpretable attention units](https://doi.org/10.1016/j.patter.2025.101262)
 - **Web server:** <http://www.csbio.sjtu.edu.cn/bioinf/NLSExplorer/>
 - **Local prediction:** sequence, FASTA or CSV input on CPU, Apple Silicon, or CUDA
-- **One-command benchmark:** `nlsexplorer reproduce` reproduces the INSP test results in the paper
+- **One-command benchmark:** `nlsexplorer reproduce` reproduces the INSP results in the paper
 
 ## Quick start
 
@@ -19,29 +19,25 @@ python -m pip install "nlsexplorer[inference] @ https://github.com/Dsadd4/NLSExp
 nlsexplorer predict --sequence MSSAKRRKKLSSSSKVR --download --recommendation
 ```
 
-The first prediction downloads three checkpoints (NLSExplorer A2KA ~252 MB, ESM-1b
-~7.8 GB, NLS recommendation ~267 MB) and prints a JSON record with:
+The first run downloads the released checkpoints (see [Checkpoints](#checkpoints)).
+The JSON record contains `nuclear_probability`, `attention`, `predicted_regions`
+and `recommended_regions`.
 
-- `nuclear_probability` — protein-level nuclear-localization probability;
-- `attention` — normalized residue-level attention;
-- `predicted_regions` — attention-derived candidate regions (1-based, inclusive);
-- `recommended_regions` — candidate NLS segments scored by the recommendation system
-  (`{"start", "end", "probability"}`, sorted by probability).
-
-### Python API
+Python:
 
 ```python
 from nlsexplorer import NLSExplorer
 
 explorer = NLSExplorer.from_pretrained()   # cached checkpoints; downloads if missing
 prediction = explorer.predict("MSSAKRRKKLSSSSKVR")[0]
-
-print(prediction.nuclear_probability)
-print(prediction.recommended_regions)
 print(prediction.to_dict())
 ```
 
-## Reproduce the paper benchmark in one command
+Editable installs and conda are covered in
+[Other installation options](#other-installation-options); flags are listed in
+[Prediction options](#prediction-options).
+
+## Reproduce the paper benchmark
 
 ```bash
 nlsexplorer reproduce
@@ -65,22 +61,9 @@ released checkpoint reference: yeast F1 0.766, hybrid F1 0.733
 PASS: reproduced and exceeded the published recommendation F1.
 ```
 
-The published results are reproduced from a **single** `NLSExplorer-accuracy`
-recommendation model (no ensemble); see
-[`training/recommendation/`](training/recommendation/README.md) for the recipe and
-for training from scratch. Useful options:
-
-| option | effect |
-|---|---|
-| `--protocol show_acc` | use the lightning-script evaluation protocol instead of `ccheck` |
-| `--embeddings PATH` | use a precomputed ESM-1b embedding table (skip downloads) |
-| `--esm-checkpoint PATH` | compute embeddings from a local ESM-1b checkpoint |
-| `--checkpoint PATH` | evaluate a different recommendation checkpoint |
-| `--threshold FLOAT` | report metrics at another probability threshold |
-| `--output results.json` | write the full metrics as JSON |
-| `--no-download` | use only local files |
-
-The same check is available from Python:
+The results come from a **single** `NLSExplorer-accuracy` recommendation model.
+Options: `--protocol show_acc`, `--embeddings PATH`, `--esm-checkpoint PATH`,
+`--checkpoint PATH`, `--threshold FLOAT`, `--output results.json`, `--no-download`.
 
 ```python
 from nlsexplorer.reproduce import reproduce_recommendation
@@ -89,30 +72,30 @@ result = reproduce_recommendation()
 assert result.passed
 ```
 
+### Train from scratch (Colab)
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Dsadd4/NLSExplorer_1.0/blob/main/notebooks/recommendation_training.ipynb)
+
+[`notebooks/recommendation_training.ipynb`](notebooks/recommendation_training.ipynb)
+trains the released model on a Colab GPU (ESM-1b embeddings → training →
+evaluation, about 70 minutes). The command-line recipe is documented in
+[`training/recommendation/README.md`](training/recommendation/README.md).
+
 ## Repository layout
 
 | path | contents |
 |---|---|
 | `src/nlsexplorer/` | installable package: prediction, recommendation, A2KA, SCNLS, benchmark |
 | `training/recommendation/` | training / evaluation pipeline for the NLS recommendation system |
+| `notebooks/` | Colab notebook that trains the released recommendation model |
 | `examples/` | quick-start examples and `example.csv` |
 | `legacy/` | original research scripts, candidate pickles and figures (see [`legacy/README.md`](legacy/README.md)) |
 | `tests/` | unit tests |
 | `docs/` | checkpoint and inference troubleshooting |
 
-## Installation
+## Other installation options
 
-NLSExplorer supports Python 3.10–3.12 and PyTorch 2.1 or newer. Install the PyTorch
-build appropriate for your CPU or CUDA system by following the
-[official PyTorch selector](https://pytorch.org/get-started/locally/), then install
-the v1.3.0 wheel:
-
-```bash
-python -m pip install \
-  "nlsexplorer[inference] @ https://github.com/Dsadd4/NLSExplorer_1.0/releases/download/v1.3.0/nlsexplorer-1.3.0-py3-none-any.whl"
-```
-
-For an editable source checkout:
+Editable source checkout:
 
 ```bash
 git clone https://github.com/Dsadd4/NLSExplorer_1.0.git
@@ -124,16 +107,69 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[inference]"
 ```
 
-Conda users can create the supplied environment instead:
+Conda:
 
 ```bash
 conda env create -f environment.yml
 conda activate nlsexplorer
 ```
 
+NLSExplorer supports Python 3.10–3.12 and PyTorch 2.1 or newer. Install the PyTorch
+build for your CPU or CUDA system with the
+[official PyTorch selector](https://pytorch.org/get-started/locally/).
+
+## Checkpoints
+
+| file | size | role |
+|---|---:|---|
+| `NLS_loc_modeltes.pt` (NLSExplorer A2KA) | ~252 MB | attention, `predicted_regions` |
+| `esm1b_t33_650M_UR50S.pt` (Meta ESM-1b) | ~7.8 GB | 1,280-dimensional residue embeddings |
+| `NLSExplorer_recommendation_v1.3.0.pt` | ~267 MB | `recommended_regions` |
+
+```bash
+nlsexplorer download-model
+nlsexplorer download-esm
+nlsexplorer download-recommendation
+```
+
+Files are cached in `~/.cache/nlsexplorer/` (or `$XDG_CACHE_HOME/nlsexplorer/`);
+downloads resume from `.part` files. Allow at least 8 GB of disk space and about
+12 GB of available memory for ESM-1b.
+
+> **Do not unzip model checkpoints.** The legacy website file `NLS_loc_modeltes` is
+> already a complete `torch.save()` checkpoint even though it has no `.pt`
+> extension. `data.pkl`, `data/`, and `version` are internal records and cannot be
+> loaded separately.
+
+Inspect a download with `nlsexplorer check-model PATH`.
+
+The original website checkpoint is ~2.88 GB: it contains 656 million parameters
+from an embedding layer that was declared but never called by the published
+forward pass. The v1.1.0 release checkpoint removes only those unused `*.ll.weight`
+records; the maintained loader also accepts the original file, memory-maps it,
+skips the same records, and strictly checks every parameter that affects prediction.
+The active network has about 63 million parameters (~252 MB in Float32).
+
+## Prediction options
+
+| option | effect |
+|---|---|
+| `--recommendation` | score candidate segments with the released recommendation model |
+| `--recommendation-threshold` | default from the checkpoint (0.7); lower scoring segments are omitted |
+| `--recommendation-fraction` | attention fraction for candidate generation (default 0.3) |
+| `--fasta`, `--csv` | batch inputs (`--sequence-column`, `--id-column`) |
+| `--output`, `--format` | JSON (default) or TSV |
+| `--device`, `--batch-size` | `auto`, `cpu`, `mps`, `cuda`, or `cuda:N` |
+| `--download` | download missing checkpoints |
+
+`predicted_regions` are the attention-derived candidates from the first stage
+(`score` is attention mass); `recommended_regions` are the recommendation model's
+NLS segments (`{"start", "end", "probability"}`, 1-based inclusive). ESM-1b accepts
+at most 1,022 residues; longer inputs are truncated with a warning.
+
 ## Fastest example: SCNLS
 
-SCNLS does not need the NLSExplorer checkpoint or ESM-1b
+SCNLS does not need the NLSExplorer checkpoint or ESM-1b:
 
 ```bash
 scnls \
@@ -143,8 +179,6 @@ scnls \
   --max-gap 3 \
   --workers 2
 ```
-
-Python API:
 
 ```python
 from nlsexplorer import SCNLS
@@ -160,7 +194,7 @@ print(result.gapped_patterns)
 print(result.continuous_patterns)
 ```
 
-CSV input is also supported:
+CSV input:
 
 ```bash
 scnls --csv examples/example.csv --sequence-column "Recommended Segment" --format json
@@ -168,156 +202,20 @@ scnls --csv examples/example.csv --sequence-column "Recommended Segment" --forma
 
 The historical `python SCNLS.py --mode s|f ...` commands are still accepted.
 
-## Local NLS prediction
-
-The published prediction pipeline uses three released models:
-
-1. The lean NLSExplorer A2KA checkpoint, approximately 252 MB on disk.
-2. Meta ESM-1b, used to generate the 1,280-dimensional residue embeddings. Its
-   official checkpoint is approximately 7.83 GB. Allow at least 8 GB of disk space
-   and approximately 12 GB of available memory for ESM-1b loading and sequence
-   inference.
-3. The NLS recommendation-system checkpoint (about 267 MB), which scores the A2KA
-   key segments and returns their NLS probabilities.
-
-The original website checkpoint is approximately 2.88 GB because it contains 656
-million parameters from an embedding layer that was declared but never called by the
-published forward pass. The v1.1.0 release checkpoint removes only those unused
-`*.ll.weight` records. The maintained loader also accepts the original file,
-memory-maps it, skips the same records, and strictly checks every parameter that
-affects prediction. The active NLSExplorer network contains about 63 million
-parameters (approximately 252 MB in Float32), so CPU inference is supported; CUDA is
-recommended for higher throughput.
-
-### 1. Download the checkpoints
-
-```bash
-nlsexplorer download-model
-nlsexplorer download-esm
-nlsexplorer download-recommendation
-```
-
-The downloader writes a `.part` file, resumes interrupted downloads with HTTP Range
-requests, and automatically reconnects after stalled or incomplete transfers. By
-default, files are stored under `~/.cache/nlsexplorer/` (or
-`$XDG_CACHE_HOME/nlsexplorer/`).
-
-> **Do not unzip model checkpoints.** The legacy website file `NLS_loc_modeltes` is
-> already a complete `torch.save()` checkpoint even though it has no `.pt`
-> extension. `data.pkl`, `data/`, and `version` are internal records and cannot be
-> loaded separately.
-
-Inspect any existing download before using it:
-
-```bash
-nlsexplorer check-model /path/to/NLS_loc_modeltes
-```
-
-### 2. Predict one sequence
-
-```bash
-nlsexplorer predict \
-  --sequence MSSAKRRKKLSSSSKVR \
-  --device auto \
-  --download
-```
-
-Add `--recommendation` to also score candidate segments with the recommendation
-system (the missing ~267 MB checkpoint is downloaded with `--download`):
-
-```bash
-nlsexplorer predict \
-  --sequence MSSAKRRKKLSSSSKVR \
-  --download --recommendation
-```
-
-If you omit `--download` and do not provide `--esm-checkpoint`, `fair-esm` uses its
-standard PyTorch cache.
-
-### 3. FASTA or CSV batches
-
-```bash
-nlsexplorer predict \
-  --fasta proteins.fasta \
-  --output predictions.tsv \
-  --format tsv \
-  --device cuda
-```
-
-```bash
-nlsexplorer predict \
-  --csv proteins.csv \
-  --id-column id \
-  --sequence-column sequence \
-  --output predictions.json
-```
-
-ESM-1b accepts at most 1,022 residues. Longer inputs are explicitly reported and
-truncated to the first 1,022 residues, matching the published research scripts.
-
-## NLS recommendation (second stage)
-
-The published NLSExplorer pipeline is two-stage: A2KA explores key segments and the
-NLS recommendation system scores each segment. Local inference of the second stage
-is included; the v1.3.0 checkpoint is a single `NLSExplorer-accuracy` model.
-
-`recommended_regions` are produced from the A2KA attention with attention fraction
-0.3, merge gap 2 and minimum region length 4. Segments below the checkpoint's stored
-threshold (0.7) are omitted; change the threshold with `--recommendation-threshold`
-and the fraction with `--recommendation-fraction`.
-
-```bash
-nlsexplorer predict \
-  --sequence MSSAKRRKKLSSSSKVR \
-  --download --recommendation \
-  --recommendation-threshold 0.7
-```
-
-Python:
-
-```python
-from nlsexplorer import NLSExplorer
-
-explorer = NLSExplorer.from_pretrained()
-result = explorer.predict(["MSSAKRRKKLSSSSKVR"])[0]
-for segment in result.recommended_regions:
-    print(segment.start, segment.end, segment.probability)
-```
-
-`predicted_regions` remains the attention-derived candidate set from the first stage
-(its `score` is attention mass); `recommended_regions` is the recommendation model's
-output.
-
-Training and evaluation of the recommendation system are documented in
-[`training/recommendation/README.md`](training/recommendation/README.md).
-
 ## Accidentally extracted checkpoint
 
-This directory is an accidentally extracted PyTorch checkpoint, not a Lightning
-checkpoint:
-
-```text
-NLS_loc_modeltes/
-├── data/
-├── data.pkl
-└── version
-```
-
-Recover a legacy checkpoint without downloading 2.88 GB again:
+`NLS_loc_modeltes/` with `data/`, `data.pkl` and `version` is an extracted checkpoint,
+not a Lightning checkpoint. Recover it without downloading 2.88 GB again:
 
 ```bash
 nlsexplorer recover-checkpoint \
   legacy/Recommendation_system/NLS_loc_modeltes \
   --output models/NLS_loc_modeltes.pt
-```
 
-Then verify it:
-
-```bash
 nlsexplorer check-model models/NLS_loc_modeltes.pt
 ```
 
-Optionally create the same lean format distributed in the v1.1.0 release:
+Optionally convert it to the lean v1.1.0 layout:
 
 ```bash
 nlsexplorer optimize-checkpoint \
@@ -325,21 +223,14 @@ nlsexplorer optimize-checkpoint \
   --output models/NLSExplorer_A2KA_v1.1.0.pt
 ```
 
-Do not call `torch.load(.../data.pkl)`. The inner pickle references tensor storages
+Do not call `torch.load(.../data.pkl)`: the inner pickle references tensor storages
 in `data/` and cannot be deserialized by itself.
 
 ## Fully offline inference
 
-Prepare the following on a connected machine and transfer them without extracting:
-
-1. The NLSExplorer checkpoint from `nlsexplorer download-model`.
-2. The official `esm1b_t33_650M_UR50S.pt` file.
-3. Optionally, `esm1b_t33_650M_UR50S-contact-regression.pt` in the same directory.
-   Contact weights are not required for NLSExplorer residue embeddings.
-4. A Python environment containing this package, PyTorch, and `fair-esm`.
-5. Optionally, the recommendation checkpoint from `nlsexplorer download-recommendation`.
-
-Run with explicit local files:
+Copy the checkpoints and the ESM-1b file to the offline machine (do not extract
+anything), install this package with PyTorch and `fair-esm`, then pass the local
+paths explicitly:
 
 ```bash
 nlsexplorer predict \
@@ -351,7 +242,8 @@ nlsexplorer predict \
   --output predictions.json
 ```
 
-The local ESM loader explicitly handles the PyTorch 2.6+ `weights_only` default
+The contact-regression ESM file is optional; it is not needed for residue
+embeddings. The local ESM loader handles the PyTorch 2.6+ `weights_only` default
 change used by older official ESM checkpoints.
 
 ## Reusable A2KA module
@@ -368,7 +260,7 @@ print(probability.shape)       # (5, 1)
 print(len(layer_attention))    # 3
 ```
 
-The compatibility import remains available after installing this repository:
+With the package installed, the compatibility import also works:
 
 ```python
 from A2KA import A2KA, SCNLS
@@ -387,9 +279,9 @@ python -m ruff check src tests A2KA.py SCNLS.py
 
 The tests use small synthetic checkpoints and models, so CI does not download the
 2.88 GB checkpoint or ESM-1b. They cover installation, CPU inference, strict
-checkpoint compatibility, accidental extraction detection and recovery, resumable
-downloads, CLI behavior, FASTA/CSV I/O, A2KA, SCNLS edge cases, the bundled INSP
-benchmark data and the one-command reproduction path.
+checkpoint compatibility, extraction detection and recovery, resumable downloads,
+CLI behavior, FASTA/CSV I/O, A2KA, SCNLS, the bundled benchmark data and the
+one-command reproduction path.
 
 ## Citation
 
