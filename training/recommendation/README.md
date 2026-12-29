@@ -16,6 +16,22 @@ supported:
 To reproduce the published benchmark in one command (no training required), run
 `nlsexplorer reproduce` from the repository root.
 
+## Full one-command reproduction
+
+From the repository root (GPU recommended):
+
+```bash
+python training/recommendation/reproduce_full.py --device cuda
+```
+
+This downloads ESM-1b if needed, builds the embeddings, trains the released
+model with the `union` recipe, then evaluates it on the INSP yeast/hybrid
+benchmark. Expected (`ccheck`, threshold 0.7): yeast F1 **0.766**, hybrid F1
+**0.733** (published: 0.758 / 0.670). The 25-epoch training takes about 70
+minutes on a T4; `--epochs 2` gives a quick smoke test.
+
+The individual steps are documented below.
+
 ## Files
 
 | file | purpose |
@@ -25,6 +41,7 @@ To reproduce the published benchmark in one command (no training required), run
 | `train_recommendation.py` | training, validation and 5-fold CV |
 | `generate_candidates.py` | A2KA → KSG candidate segments for the Swiss-Prot NLS dataset |
 | `evaluate_recommendation.py` | evaluate a checkpoint on the INSP test protocols |
+| `reproduce_full.py` | one command: embeddings → train → evaluate the released recipe |
 
 ## Data used
 
