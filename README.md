@@ -39,6 +39,18 @@ Editable installs and conda are covered in
 
 ## Reproduce the paper benchmark
 
+The paper's INSP recommendation-system results are reproduced and exceeded by a
+single `NLSExplorer-accuracy` model (no ensemble, threshold 0.7):
+
+| dataset | paper F1 | this repository F1 |
+|---|---:|---:|
+| yeast | 0.758 | **0.766** |
+| hybrid | 0.670 | **0.733** |
+
+There are two paths.
+
+### 1. Evaluate the released checkpoint (fast, ~1 minute)
+
 ```bash
 nlsexplorer reproduce
 ```
@@ -61,7 +73,6 @@ released checkpoint reference: yeast F1 0.766, hybrid F1 0.733
 PASS: reproduced and exceeded the published recommendation F1.
 ```
 
-The results come from a **single** `NLSExplorer-accuracy` recommendation model.
 Options: `--protocol show_acc`, `--embeddings PATH`, `--esm-checkpoint PATH`,
 `--checkpoint PATH`, `--threshold FLOAT`, `--output results.json`, `--no-download`.
 
@@ -72,13 +83,27 @@ result = reproduce_recommendation()
 assert result.passed
 ```
 
-### Train from scratch (Colab)
+### 2. Full reproduction from scratch (training + evaluation)
 
+From a repository clone (GPU recommended; the 25-epoch training takes about
+70 minutes on a T4):
+
+```bash
+git clone https://github.com/Dsadd4/NLSExplorer_1.0.git
+cd NLSExplorer_1.0
+python -m pip install -e ".[inference]"
+python training/recommendation/reproduce_full.py --device cuda
+```
+
+`reproduce_full.py` downloads ESM-1b if needed, builds the residue embeddings,
+trains the released recipe (INSP training split with the `A2KA_genetest`
+candidates plus `for_recom` cofactors 0.3/0.6, 288 rows, dropout 0.1, 25 epochs,
+seed 0), then evaluates and prints the same comparison table with `PASS`.
+
+Interactive alternative:
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Dsadd4/NLSExplorer_1.0/blob/main/notebooks/recommendation_training.ipynb)
-
-[`notebooks/recommendation_training.ipynb`](notebooks/recommendation_training.ipynb)
-trains the released model on a Colab GPU (ESM-1b embeddings → training →
-evaluation, about 70 minutes). The command-line recipe is documented in
+— [`notebooks/recommendation_training.ipynb`](notebooks/recommendation_training.ipynb)
+runs the same steps on Colab. Recipe details:
 [`training/recommendation/README.md`](training/recommendation/README.md).
 
 ## Repository layout
